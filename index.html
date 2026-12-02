@@ -1,2 +1,201 @@
-# ti-financeiro-auth
-Autenticação Google do TI Financeiro
+
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>TI Financeiro | Autenticação</title>
+
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
+
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      background: #f1f5f9;
+      font-family: Arial, sans-serif;
+      color: #172b4d;
+    }
+
+    .container {
+      width: min(92%, 420px);
+      padding: 40px 28px;
+      background: white;
+      border-radius: 14px;
+      box-shadow: 0 8px 30px rgba(15, 23, 42, .08);
+      text-align: center;
+    }
+
+    .logo {
+      width: 54px;
+      height: 54px;
+      margin: 0 auto 20px;
+      display: grid;
+      place-items: center;
+      border-radius: 12px;
+      background: #17365d;
+      color: white;
+      font-size: 24px;
+      font-weight: bold;
+    }
+
+    h1 {
+      margin: 0 0 10px;
+      font-size: 23px;
+    }
+
+    p {
+      color: #64748b;
+      line-height: 1.5;
+      font-size: 14px;
+    }
+
+    #googleButton {
+      display: flex;
+      justify-content: center;
+      margin-top: 28px;
+    }
+
+    #status {
+      min-height: 22px;
+      margin-top: 20px;
+      font-size: 13px;
+    }
+
+    .error {
+      color: #b91c1c;
+    }
+
+    .success {
+      color: #15803d;
+    }
+  </style>
+</head>
+
+<body>
+  <main class="container">
+    <div class="logo">TI</div>
+
+    <h1>TI Financeiro</h1>
+
+    <p>
+      Autentique sua conta Google para continuar
+      ao sistema financeiro da equipe de TI.
+    </p>
+
+    <div id="googleButton"></div>
+
+    <div id="status">Carregando autenticação...</div>
+  </main>
+
+  <script>
+    const AUTH_CONFIG = {
+      CLIENT_ID:
+        '69956189080-8c7mttepuqk3lln27tqrcadja3uk38o4.apps.googleusercontent.com',
+
+      PARENT_ORIGIN:
+        'https://n-cxeor7jilnflmwqmybwyrvonjpcilw2dcmjydrq-0lu-script.googleusercontent.com'
+    };
+
+    const statusElement = document.getElementById('status');
+
+    function atualizarStatus(mensagem, tipo = '') {
+      statusElement.textContent = mensagem;
+      statusElement.className = tipo;
+    }
+
+    function receberCredencial(response) {
+      if (!response || !response.credential) {
+        atualizarStatus('Não foi possível autenticar.', 'error');
+        return;
+      }
+
+      if (!window.opener || window.opener.closed) {
+        atualizarStatus(
+          'Abra esta página pelo sistema TI Financeiro.',
+          'error'
+        );
+        return;
+      }
+
+      try {
+        window.opener.postMessage(
+          {
+            type: 'TI_FINANCEIRO_GOOGLE_AUTH',
+            credential: response.credential
+          },
+          AUTH_CONFIG.PARENT_ORIGIN
+        );
+
+        atualizarStatus(
+          'Autenticação recebida. Aguarde a validação pelo sistema.',
+          'success'
+        );
+
+      } catch (error) {
+        atualizarStatus(
+          'Falha ao comunicar com o sistema. Tente novamente.',
+          'error'
+        );
+      }
+    }
+
+    function inicializarGoogle() {
+      if (!window.google?.accounts?.id) {
+        atualizarStatus(
+          'Não foi possível carregar o serviço Google.',
+          'error'
+        );
+        return;
+      }
+
+      google.accounts.id.initialize({
+        client_id: AUTH_CONFIG.CLIENT_ID,
+        callback: receberCredencial,
+        auto_select: false,
+        cancel_on_tap_outside: true
+      });
+
+      google.accounts.id.renderButton(
+        document.getElementById('googleButton'),
+        {
+          theme: 'outline',
+          size: 'large',
+          shape: 'rectangular',
+          text: 'signin_with',
+          locale: 'pt-BR',
+          width: 280
+        }
+      );
+
+      atualizarStatus('Escolha sua conta Google.');
+    }
+
+    window.addEventListener('load', () => {
+      const verificar = setInterval(() => {
+        if (window.google?.accounts?.id) {
+          clearInterval(verificar);
+          inicializarGoogle();
+        }
+      }, 100);
+
+      setTimeout(() => {
+        clearInterval(verificar);
+
+        if (!window.google?.accounts?.id) {
+          atualizarStatus(
+            'Tempo esgotado ao carregar o Google. Atualize a página.',
+            'error'
+          );
+        }
+      }, 10000);
+    });
+  </script>
+</body>
+</html>
