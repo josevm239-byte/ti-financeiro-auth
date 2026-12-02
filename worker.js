@@ -98,7 +98,7 @@ async function obterChavesGoogle() {
   return jwksCache;
 }
 
-async function validarToken(token, clientId) {
+async function validarToken(token, clientId, expectedNonce) {
   if (typeof token !== "string" || token.length > 12000) {
     throw new Error("Token inválido.");
   }
@@ -111,6 +111,19 @@ async function validarToken(token, clientId) {
 
   const cabecalho = decodificarJsonBase64Url(partes[0]);
   const claims = decodificarJsonBase64Url(partes[1]);
+    if (
+    typeof expectedNonce !== "string" ||
+    !/^[A-Za-z0-9_-]{20,128}$/.test(expectedNonce)
+  ) {
+    throw new Error("Solicitação de autenticação inválida.");
+  }
+
+  if (
+    typeof claims.nonce !== "string" ||
+    claims.nonce !== expectedNonce
+  ) {
+    throw new Error("Nonce inválido ou divergente.");
+  }
 
   if (cabecalho.alg !== "RS256" || !cabecalho.kid) {
     throw new Error("Algoritmo do token inválido.");
@@ -288,7 +301,8 @@ export default {
 
       const identidade = await validarToken(
         dados.credential,
-        env.GOOGLE_CLIENT_ID
+        env.GOOGLE_CLIENT_ID,
+        dados.expectedNonce
       );
 
       return resposta(
