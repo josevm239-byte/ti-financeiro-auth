@@ -94,108 +94,158 @@
     <div id="status">Carregando autenticação...</div>
   </main>
 
-  <script>
-    const AUTH_CONFIG = {
-      CLIENT_ID:
-        '69956189080-8c7mttepuqk3lln27tqrcadja3uk38o4.apps.googleusercontent.com',
+<script>
+  const AUTH_CONFIG = {
+    CLIENT_ID:
+      '69956189080-8c7mttepuqk3lln27tqrcadja3uk38o4.apps.googleusercontent.com',
 
-      PARENT_ORIGIN:
-        'https://n-cxeor7jilnflmwqmybwyrvonjpcilw2dcmjydrq-0lu-script.googleusercontent.com'
-    };
+    PARENT_ORIGIN:
+      'https://n-cxeor7jilnflmwqmybwyrvonjpcilw2dcmjydrq-0lu-script.googleusercontent.com'
+  };
 
-    const statusElement = document.getElementById('status');
+  const statusElement = document.getElementById('status');
 
-    function atualizarStatus(mensagem, tipo = '') {
-      statusElement.textContent = mensagem;
-      statusElement.className = tipo;
-    }
+  const parametros = new URLSearchParams(window.location.search);
 
-    function receberCredencial(response) {
-      if (!response || !response.credential) {
-        atualizarStatus('Não foi possível autenticar.', 'error');
-        return;
-      }
+  const state = parametros.get('state');
+  const nonce = parametros.get('nonce');
 
-      if (!window.opener || window.opener.closed) {
-        atualizarStatus(
-          'Abra esta página pelo sistema TI Financeiro.',
-          'error'
-        );
-        return;
-      }
+  function atualizarStatus(mensagem, tipo = '') {
+    statusElement.textContent = mensagem;
+    statusElement.className = tipo;
+  }
 
-      try {
-        window.opener.postMessage(
-          {
-            type: 'TI_FINANCEIRO_GOOGLE_AUTH',
-            credential: response.credential
-          },
-          AUTH_CONFIG.PARENT_ORIGIN
-        );
+  function validarParametros() {
+    const formatoValido = /^[A-Za-z0-9_-]{20,128}$/;
 
-        atualizarStatus(
-          'Autenticação recebida. Aguarde a validação pelo sistema.',
-          'success'
-        );
-
-      } catch (error) {
-        atualizarStatus(
-          'Falha ao comunicar com o sistema. Tente novamente.',
-          'error'
-        );
-      }
-    }
-
-    function inicializarGoogle() {
-      if (!window.google?.accounts?.id) {
-        atualizarStatus(
-          'Não foi possível carregar o serviço Google.',
-          'error'
-        );
-        return;
-      }
-
-      google.accounts.id.initialize({
-        client_id: AUTH_CONFIG.CLIENT_ID,
-        callback: receberCredencial,
-        auto_select: false,
-        cancel_on_tap_outside: true
-      });
-
-      google.accounts.id.renderButton(
-        document.getElementById('googleButton'),
-        {
-          theme: 'outline',
-          size: 'large',
-          shape: 'rectangular',
-          text: 'signin_with',
-          locale: 'pt-BR',
-          width: 280
-        }
+    if (
+      !state ||
+      !nonce ||
+      !formatoValido.test(state) ||
+      !formatoValido.test(nonce)
+    ) {
+      atualizarStatus(
+        'Solicitação de login inválida. Abra o sistema novamente.',
+        'error'
       );
 
-      atualizarStatus('Escolha sua conta Google.');
+      return false;
     }
 
-    window.addEventListener('load', () => {
-      const verificar = setInterval(() => {
-        if (window.google?.accounts?.id) {
-          clearInterval(verificar);
-          inicializarGoogle();
-        }
-      }, 100);
+    if (!window.opener || window.opener.closed) {
+      atualizarStatus(
+        'Abra esta página pelo sistema TI Financeiro.',
+        'error'
+      );
 
-      setTimeout(() => {
-        clearInterval(verificar);
+      return false;
+    }
 
-        if (!window.google?.accounts?.id) {
-          atualizarStatus(
-            'Tempo esgotado ao carregar o Google. Atualize a página.',
-            'error'
-          );
-        }
-      }, 10000);
+    return true;
+  }
+
+  function receberCredencial(response) {
+    if (!response || !response.credential) {
+      atualizarStatus(
+        'Não foi possível autenticar sua conta Google.',
+        'error'
+      );
+
+      return;
+    }
+
+    if (!window.opener || window.opener.closed) {
+      atualizarStatus(
+        'A janela do sistema principal foi encerrada.',
+        'error'
+      );
+
+      return;
+    }
+
+    try {
+      window.opener.postMessage(
+        {
+          type: 'TI_FINANCEIRO_GOOGLE_AUTH',
+          credential: response.credential,
+          state: state
+        },
+        AUTH_CONFIG.PARENT_ORIGIN
+      );
+
+      atualizarStatus(
+        'Credencial recebida. Aguarde a validação pelo sistema.',
+        'success'
+      );
+
+    } catch (error) {
+      atualizarStatus(
+        'Falha ao comunicar com o sistema. Tente novamente.',
+        'error'
+      );
+    }
+  }
+
+  function inicializarGoogle() {
+    if (!validarParametros()) {
+      return;
+    }
+
+    if (!window.google?.accounts?.id) {
+      atualizarStatus(
+        'Não foi possível carregar o serviço Google.',
+        'error'
+      );
+
+      return;
+    }
+
+    google.accounts.id.initialize({
+      client_id: AUTH_CONFIG.CLIENT_ID,
+      callback: receberCredencial,
+      nonce: nonce,
+      auto_select: false,
+      cancel_on_tap_outside: true
     });
-  </script>
+
+    google.accounts.id.renderButton(
+      document.getElementById('googleButton'),
+      {
+        theme: 'outline',
+        size: 'large',
+        shape: 'rectangular',
+        text: 'signin_with',
+        locale: 'pt-BR',
+        width: 280
+      }
+    );
+
+    atualizarStatus('Escolha sua conta Google.');
+  }
+
+  window.addEventListener('load', () => {
+    if (!validarParametros()) {
+      return;
+    }
+
+    const verificar = setInterval(() => {
+      if (window.google?.accounts?.id) {
+        clearInterval(verificar);
+        inicializarGoogle();
+      }
+    }, 100);
+
+    setTimeout(() => {
+      clearInterval(verificar);
+
+      if (!window.google?.accounts?.id) {
+        atualizarStatus(
+          'Tempo esgotado ao carregar o Google. Atualize a página.',
+          'error'
+        );
+      }
+    }, 10000);
+  });
+</script>
 </body>
 </html>
